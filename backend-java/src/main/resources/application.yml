@@ -1,0 +1,58 @@
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: elder-platform-java
+  web:
+    resources:
+      cache:
+        period: 0
+
+# Python Agent 内核（内部服务，不对外）
+agent:
+  base-url: ${AGENT_URL:http://127.0.0.1:8100}
+  key: ${AGENT_KEY:dev-agent-key-not-for-production}
+
+# 报告存储（J-01）
+# url 留空 = 报告存内存，重启即丢；填了才连库。
+# 故意不复用 Python 的 MYSQL_*：那是 Python 的凭据，且云端没开时
+# 自动去连会让启动变慢、错误日志刷屏，还分不清"连不上"和"本来没配"。
+app:
+  db:
+    url: ${JDBC_URL:}
+    username: ${JDBC_USER:}
+    password: ${JDBC_PASSWORD:}
+  # 主动关怀调度（J-02）
+  # 「发不发」的判断在 Python，这里只控制触发频率；关掉不影响任何已有功能。
+  proactive:
+    enabled: ${PROACTIVE_ENABLED:true}
+    interval-ms: ${PROACTIVE_INTERVAL_MS:600000}        # 10 分钟一轮
+    initial-delay-ms: ${PROACTIVE_INITIAL_DELAY_MS:60000}  # 启动后 1 分钟才第一轮，别和启动抢资源
+    # 仅调试：把"现在是几点"透给 Python，用来验 8:00–20:00 窗口与 6 小时间隔。
+    # 留空 = 用真实时间。生产必须留空，否则主动关怀会在错误的时间打扰老人。
+    fake-now: ${PROACTIVE_FAKE_NOW:}
+
+# 身份 token 共享密钥（真实环境由机构网关与业务系统共享）
+auth:
+  secret: ${TOKEN_SECRET:dev-only-secret-not-for-production}
+
+logging:
+  level:
+    root: info
+    com.elder: info
+  # 业务日志落文件（Spring Boot/logback 原生，不加 jar）：
+  # 按天滚动、保留 14 天、单文件上限 20MB；控制台照常输出。
+  # 日志只记步骤名/ID/耗时/失败类型，绝不记老人对话原文。
+  file:
+    name: logs/java-business.log
+  logback:
+    rollingpolicy:
+      file-name-pattern: logs/java-business.%d{yyyy-MM-dd}.%i.log
+      max-file-size: 20MB
+      max-history: 14
+      total-size-cap: 200MB

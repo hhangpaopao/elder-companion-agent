@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>陪您说话 · 老人端</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="elder">
+<div class="banner" id="banner">演示模式：加载中…</div>
+
+<header class="topbar">
+  <div class="who">
+    <div class="avatar" id="avatar">阿</div>
+    <div>
+      <h1 id="name">加载中…</h1>
+      <p class="small muted" id="status"></p>
+    </div>
+  </div>
+  <div class="row">
+    <label class="small muted">切换（演示）：</label>
+    <select id="switch" class="btn sm" style="padding:6px 10px">
+      <option value="E001">张阿姨（在住）</option>
+      <option value="E002">李伯伯（在住）</option>
+      <option value="E003">王奶奶（在住）</option>
+      <option value="E004">陈爷爷（已退住）</option>
+    </select>
+    <a class="btn sm" href="/admin">后台页</a>
+    <a class="btn sm" href="/family">家属页</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="notice hidden" id="notice"></div>
+  <section class="chat" id="chat" aria-live="polite"></section>
+
+  <form class="composer" id="composer">
+    <textarea id="text" rows="2" placeholder="说点什么吧，我在这儿听着…"></textarea>
+    <button class="btn primary" id="send" type="submit">说 给 它 听</button>
+  </form>
+  <p class="small muted" style="margin-top:10px">
+    它只做日常陪伴和记录，不做诊断、不看病；遇到着急的事会马上告诉工作人员。
+  </p>
+</main>
+
+<script src="/app.js"></script>
+<script>
+const chat = document.getElementById('chat');
+const notice = document.getElementById('notice');
+const banner = document.getElementById('banner');
+const composer = document.getElementById('composer');
+const input = document.getElementById('text');
+
+function bubble(role, text, time) {
+  const div = document.createElement('div');
+  div.className = 'bubble ' + role;
+  div.innerHTML = App.esc(text).replace(/\n/g, '<br>')
+    + '<span class="stamp">' + App.esc(App.fmtTime(time)) + '</span>';
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function render(page) {
+  banner.textContent = page.banner || '';
+  document.getElementById('name').textContent = page.name || '';
+  document.getElementById('avatar').textContent = (page.name || '阿').slice(0, 1);
+  document.getElementById('status').textContent =
+    (page.checkin_status ? page.checkin_status + ' · ' : '') + '只属于您自己的对话';
+  chat.innerHTML = '';
+  (page.messages || []).forEach(m => bubble(m.role === 'elder' ? 'elder' : 'agent', m.text, m.time));
+  composer.classList.remove('hidden');
+}
+
+function blocked(err) {
+  composer.classList.add('hidden');
+  chat.innerHTML = '';
+  document.getElementById('name').textContent = '对话已停止';
+  document.getElementById('status').textContent = '';
+  notice.className = 'notice';
+  notice.textContent = err.status === 403
+    ? '工作人员已设置：当前不能继续对话。' + (err.message || '')
+    : (err.message || '加载失败');
+}
+
+async function load() {
+  try {
+    const page = await App.call('/api/elder/page?elder_id=' + encodeURIComponent(App.elderId));
+    if (page.status === 'rejected') { blocked({ status: 403, message: page.reason }); return; }
+    render(page);
+  } catch (e) { blocked(e); }
+}
+
+async function boot() {
+  const sel = document.getElementById('switch');
+  sel.value = 'E001';
+  try {
+    await App.login('elder', sel.value);
+    await load();
+  } catch (e) {
+    blocked(e);
+  }
+}
+
+composer.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  input.disabled = true;
+  document.getElementById('send').disabled = true;
+  bubble('elder', text, new Date().toISOString().slice(0, 19));
+
+  try {
+    const r = await App.call('/api/elder/message', { method: 'POST', body: { text } });
+    if (r.status === 'escalated') {
+      bubble('agent', '我听见了，这就请工作人员过来陪您说说话。', new Date().toISOString().slice(0, 19));
+      notice.className = 'notice';
+      notice.textContent = '已经通知工作人员（预警 ' + (r.alert_id || '') + '）。您先别急，会有人来。';
+      notice.classList.remove('hidden');
+    } else if (r.reply) {
+      bubble('agent', r.reply, new Date().toISOString().slice(0, 19));
+    }
+
+    if (r.retrieval_steps && r.retrieval_steps.length) {
+      const d = document.createElement('details');
+      d.className = 'ref';
+      d.innerHTML = '<summary>本轮参考的记忆（' + r.retrieval_steps.join(' → ') + '）</summary>'
+        + '<pre>' + App.esc(r.retrieval_context || '（未命中记忆）') + '</pre>';
+      chat.appendChild(d);
+    }
+    if (r.signals && r.signals.length) {
+      const bar = document.createElement('div');
+      bar.className = 'sigbar';
+      bar.innerHTML = r.signals.map(s =>
+        '<span class="chip">记录：' + App.esc(s.signal_type) + '｜锚点「' + App.esc(s.source_anchor) + '」</span>'
+      ).join('') + (r.anchors_ok ? '<span class="chip ok">锚点可回溯</span>' : '');
+      chat.appendChild(bar);
+    }
+    if (notice.classList.contains('hidden') === false && r.status !== 'escalated') {
+      notice.classList.add('hidden');
+    }
+  } catch (e) {
+    notice.className = 'notice';
+    notice.textContent = e.status === 403 ? (e.message || '对话已停止') : ('发送失败：' + e.message);
+    notice.classList.remove('hidden');
+    if (e.status === 403) composer.classList.add('hidden');
+  } finally {
+    input.disabled = false;
+    document.getElementById('send').disabled = false;
+    input.focus();
+  }
+});
+
+document.getElementById('switch').addEventListener('change', async (ev) => {
+  chat.innerHTML = '';
+  notice.classList.add('hidden');
+  composer.classList.remove('hidden');
+  try {
+    await App.login('elder', ev.target.value);
+    await load();
+  } catch (e) { blocked(e); }
+});
+
+input.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' && !ev.shiftKey) {
+    ev.preventDefault();
+    composer.requestSubmit();
+  }
+});
+
+boot();
+</script>
+</body>
+</html>

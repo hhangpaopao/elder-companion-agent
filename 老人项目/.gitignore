@@ -1,0 +1,17 @@
+# 真实连接信息与密钥只在本地，绝不进仓库
+.env
+
+# Python 虚拟环境（161MB，绝不进仓库）
+.venv/
+venv/
+
+# Python 运行产物
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# 本地数据库/日志等运行产物
+*.db
+*.log
+logs/

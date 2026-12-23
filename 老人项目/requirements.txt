@@ -1,0 +1,16 @@
+# 老人陪伴 Agent · 依赖清单
+# 版本于 2026-11-29 / 12-01 查证；Python 3.13 本机验证。
+# 配置层（python-dotenv / OmegaConf）为常驻依赖：配置注入要用成熟库，不自写解析器。
+# 云适配器（PyMySQL/ES/Qdrant/redis/httpx）在 real 模式接真云时才需要。
+# 安装：pip install -r requirements.txt
+
+python-dotenv==1.2.4
+OmegaConf==2.4.0
+PyMySQL==1.2.4
+elasticsearch==8.19.3
+qdrant-client==1.20.0
+redis==6.4.0
+httpx==0.28.1
+# 观测投影（软导入：不装也能跑，只失去 Langfuse 可视化；审计仍走 MySQL event 表）
+# 新版 SDK 需服务端 v4+：Cloud 已满足；自托管需 langfuse 镜像 >= 4.59.0
+langfuse>=5,<6

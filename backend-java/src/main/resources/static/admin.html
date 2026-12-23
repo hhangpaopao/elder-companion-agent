@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>核查台 · 后台页</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="banner" id="banner">演示模式：加载中…</div>
+
+<header class="topbar">
+  <div class="brandline">
+    <div class="logo">核</div>
+    <div>
+      <h1 style="font-size:17px">核查台</h1>
+      <p class="small muted">日报 · 今日信号 · 锚点原文 · 报告审核</p>
+    </div>
+  </div>
+  <nav class="nav">
+    <a href="/">老人页</a>
+    <a href="/admin" class="on">后台页</a>
+    <a href="/family">家属页</a>
+  </nav>
+</header>
+
+<div class="wrap">
+  <div class="notice hidden" id="notice"></div>
+  <div class="layout">
+    <aside class="card side">
+      <h2>在册老人 <span class="tagline">点名字切换</span></h2>
+      <div id="elders"></div>
+    </aside>
+
+    <main>
+      <section class="card" id="alertCard" style="display:none">
+        <h2>待处理预警 <span class="tagline">危险话术命中后立即升级</span></h2>
+        <div id="alerts"></div>
+      </section>
+
+      <section class="card">
+        <h2>
+          <span id="dailyTitle">今日日报</span>
+          <span class="tagline" id="dailyDate"></span>
+          <button class="btn sm" id="btnDaily" style="margin-left:12px">按当前结算</button>
+        </h2>
+        <div class="kv" id="overview"></div>
+        <div style="margin-top:16px">
+          <p class="small muted" style="margin-bottom:6px">心情趋势（按小时；无数据是断点，不画 0）</p>
+          <svg class="trend" id="trend" preserveAspectRatio="none"></svg>
+        </div>
+        <div style="margin-top:14px">
+          <p class="small muted" style="margin-bottom:6px">四维度计数（只计数，不下结论）</p>
+          <div id="dims"></div>
+        </div>
+        <div style="margin-top:12px" id="lang"></div>
+        <div style="margin-top:12px" id="digest"></div>
+        <p class="small muted" style="margin-top:10px" id="remark"></p>
+      </section>
+
+      <section class="card" id="moodCard">
+        <h2>最近情绪走势 <span class="tagline">按对话轮次；点一条看那句原话；只标命中词，不下诊断</span></h2>
+        <div class="mood-rail" id="moodRail"></div>
+        <div class="mood-detail hidden" id="moodDetail"></div>
+      </section>
+
+      <section class="card">
+        <h2>今日信号 <span class="tagline">点锚点展开逐字原文；摘要只是导航，原文才是真相源</span></h2>
+        <table class="sig">
+          <thead><tr><th style="width:88px">类型</th><th>内容</th><th style="width:110px">时间</th><th style="width:96px">操作</th></tr></thead>
+          <tbody id="signals"></tbody>
+        </table>
+        <p class="empty hidden" id="sigEmpty">今日暂无信号。</p>
+      </section>
+
+      <section class="card">
+        <h2>内容摘要 <span class="tagline">模型生成的中间数据，只当导航</span></h2>
+        <p id="summary" class="small" style="font-size:14px"></p>
+      </section>
+
+      <section class="card reports">
+        <h2>周期报告 <span class="tagline">草稿 → 待审 → 发布 / 驳回；家属只能看到已发布</span></h2>
+        <div class="row" style="margin-bottom:12px">
+          <button class="btn primary" id="btnDraft">生成草稿（用已确认信号）</button>
+          <span class="small muted">事实层只放已确认信号，条数 = 已确认数（A4）</span>
+        </div>
+        <div id="reports"></div>
+      </section>
+
+      <section class="card">
+        <h2>关怀任务 <span class="tagline">投递 → 确认 / 延后 / 未达成；确认词规则判定，不调模型</span></h2>
+        <div class="row" style="margin-bottom:12px">
+          <label class="small muted">测试时间</label>
+          <input type="datetime-local" id="careTestNow" class="btn sm" style="cursor:text" />
+          <button class="btn primary" id="btnCareTrigger">触发一次关怀（测试）</button>
+          <label class="small" style="cursor:pointer" title="跳过 6 小时间隔 / 每日 2 次上限 / 6 小时安静期；测试发送记 proactive.test，不占真实额度">
+            <input type="checkbox" id="careForce" checked /> 强制发送
+          </label>
+          <span class="small muted">勾选=可反复触发（测投递与状态机）；取消=走真实判据（测 too_soon / daily_limit / recent_chat）</span>
+        </div>
+        <div class="kv" id="careSummary"></div>
+        <div style="margin-top:12px" id="careTasks"></div>
+      </section>
+
+      <section class="card">
+        <h2>观测健康 <span class="tagline">事件配对核查：未闭合 / 孤儿一律判不健康；失败率无分母时显示 NA</span></h2>
+        <div class="kv" id="auditBox"></div>
+        <div style="margin-top:10px" id="auditIssues"></div>
+      </section>
+
+      <section class="card">
+        <h2>记忆候选 <span class="tagline">未确认的候选画像，确认后才进记忆；写记忆失败则保持 pending 可重试</span></h2>
+        <div id="candidates"></div>
+      </section>
+
+      <section class="card">
+        <h2>陪伴质量评测 <span class="tagline">人工四维打分，非模型自动指标；只评回复文本，不主张对老人有效</span></h2>
+        <div class="row" style="margin-bottom:8px">
+          <button class="btn sm" id="btnQualityExtract">从对话抽取样本</button>
+          <button class="btn sm" id="btnQualityReport">导出对比报告</button>
+          <span class="small muted" id="qualityStorage"></span>
+        </div>
+        <div class="kv" id="qualitySummary"></div>
+        <pre id="qualityReport" class="small muted"
+             style="white-space:pre-wrap;background:var(--panel);padding:8px;border-radius:8px"></pre>
+        <div id="qualityCases"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+<script>
+const notice = document.getElementById('notice');
+let elders = [];
+let current = null;
+
+function showNotice(text, kind) { App.toast(notice, text, kind); }
+
+async function boot() {
+  await App.login('reviewer', 'R001');
+  const [d, h] = await Promise.all([App.call('/api/elders'), App.call('/api/health')]);
+  elders = d.elders;
+  renderElders();
+  document.getElementById('banner').textContent = bannerOf(h);
+  const first = new URLSearchParams(location.search).get('elder_id') || elders[0].elder_id;
+  await select(first);
+  initCareTrigger();
+}
+
+// 关怀触发按钮：默认填今天 12:00（落在 8-20 窗口内），点击复用调度器链路。
+function initCareTrigger() {
+  const inp = document.getElementById('careTestNow');
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  inp.value = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T12:00`;
+  document.getElementById('btnCareTrigger').addEventListener('click', async () => {
+    const btn = document.getElementById('btnCareTrigger');
+    const forceEl = document.getElementById('careForce');
+    const force = !!(forceEl && forceEl.checked);
+    btn.disabled = true;
+    try {
+      const r = await App.call('/api/reviewer/care-task/trigger', {
+        method: 'POST',
+        body: {
+          elder_id: current,
+          now: inp.value ? inp.value + ':00' : '',
+          force: force,
+        },
+      });
+      if (!r.ok) throw new Error(r.error || '触发失败');
+      const outcome = r.outcome;
+      if (outcome === 'sent') {
+        showNotice('已触发并投递：' + (r.task_id || '') + (force ? '（强制通道，未占当日额度）' : '') + '，下方任务列表已刷新', 'info');
+      } else if (outcome === 'delivery_failed') {
+        showNotice('已记任务但投递失败（pending）：' + (r.task_id || ''));
+      } else {
+        showNotice('未发送：' + (r.reason || '未到点/不满足判据'));
+      }
+      loadCare(current);
+    } catch (e) {
+      showNotice('触发失败：' + e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+// 横幅按 Java 的**实际**存储状态写，不写死"演示模式"：
+// 报告落库了就该说落库了；说存内存时必须带上原因（没配库 vs 连库失败）。
+function bannerOf(h) {
+  const tail = '千问与 ES/Qdrant 以 Python 侧 health 为准；在住闸、越权、危险升级、信号抽取、RRF 融合、埋点都是真跑。';
+  if (h.storage === 'mysql') {
+    return '报告已落 MySQL（重启不丢）：' + tail;
+  }
+  if (h.storage_note) {
+    return '报告存内存（重启即丢）——' + h.storage_note + '；' + tail;
+  }
+  return '报告存内存（重启即丢）：未配置 app.db.url；' + tail;
+}
+
+function renderElders() {
+  const box = document.getElementById('elders');
+  box.innerHTML = elders.map(e => `
+    <div class="elder-item" data-id="${e.elder_id}">
+      <b>${App.esc(e.name)}</b>
+      <span class="chip ${e.checkin_status === '在住' ? 'ok' : 'warn'}">${App.esc(e.checkin_status)}</span>
+    </div>`).join('');
+  box.querySelectorAll('.elder-item').forEach(el => {
+    el.addEventListener('click', () => select(el.dataset.id));
+  });
+}
+
+async function select(id) {
+  current = id;
+  document.querySelectorAll('.elder-item').forEach(el => {
+    el.classList.toggle('on', el.dataset.id === id);
+  });
+  try {
+    const d = await App.call('/api/reviewer/dashboard?elder_id=' + encodeURIComponent(id));
+    render(d);
+  } catch (e) {
+    showNotice('加载失败：' + e.message);
+  }
+  // J-05 三块面板各自独立加载：其中一块失败（如 Python 没起）不影响日报主体。
+  loadCare(id);
+  loadAudit(id);
+  loadCandidates(id);
+  loadQuality(id);
+}
+
+// 三块共用：失败时写明原因，不显示空数组冒充「没数据」。
+function panelError(boxId, e) {
+  document.getElementById(boxId).innerHTML =
+    '<p class="empty">读取失败（不是空数据）：' + App.esc(e.message) + '</p>';
+}
+function panelEmpty(boxId, text) {
+  document.getElementById(boxId).innerHTML = '<p class="empty">' + App.esc(text) + '</p>';
+}
+
+function render(d) {
+  document.getElementById('dailyTitle').textContent = (d.elder ? d.elder.name : current) + ' · 日报';
+  document.getElementById('dailyDate').textContent = d.date || '';
+  const ov = (d.daily && d.daily.overview) || {};
+  document.getElementById('overview').innerHTML = `
+    <div class="box"><b>${App.esc(ov.mood || '—')}</b><span>心情倾向（代码判定）</span></div>
+    <div class="box"><b>${ov.turns == null ? '—' : ov.turns}</b><span>今日对话轮次</span></div>
+    <div class="box"><b>${(d.today_signals || []).length}</b><span>今日信号数</span></div>`;
+
+  document.getElementById('remark').textContent = (d.daily && d.daily.remark) || '';
+  renderTrend((d.daily && d.daily.mood_trend) || []);
+  renderDims((d.daily && d.daily.four_dimensions) || {});
+  renderLang((d.daily && d.daily.language_detail) || {});
+  renderDigest(d.today_signals || []);
+  renderMoodRail(d.mood_timeline || []);
+  renderSignals(d.today_signals || []);
+  document.getElementById('summary').textContent = d.summary || '（尚未生成摘要）';
+  renderAlerts(d.alerts || []);
+  renderReports(d.reports || []);
+}
+
+function renderTrend(points) {
+  const svg = document.getElementById('trend');
+  const W = 600, H = 110, n = points.length || 24;
+  const max = Math.max(1, ...points.map(p => p.value || 0));
+  const bw = W / n;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  let out = `<line x1="0" y1="${H - 18}" x2="${W}" y2="${H - 18}" stroke="#e4dbcb" stroke-width="1"/>`;
+  points.forEach((p, i) => {
+    const x = i * bw + bw * 0.18, w = bw * 0.64;
+    if (p.value == null) {
+      out += `<rect x="${x}" y="${H - 22}" width="${w}" height="3" fill="#efe7d9"/>`;
+    } else {
+      const h = Math.max(6, (p.value / max) * (H - 34));
+      out += `<rect x="${x}" y="${H - 18 - h}" width="${w}" height="${h}" rx="2" fill="#3f6b57"><title>${p.time}时 · ${p.value} 条</title></rect>`;
+    }
+    if (i % 4 === 0) {
+      out += `<text x="${x}" y="${H - 4}" font-size="9" fill="#7a7166">${p.time}</text>`;
+    }
+  });
+  svg.innerHTML = out;
+}
+
+function renderDims(dims) {
+  const keys = ['心情倾向', '孤独想念', '语言细节', '危险话术'];
+  const max = Math.max(1, ...keys.map(k => dims[k] || 0));
+  document.getElementById('dims').innerHTML = keys.map(k => {
+    const v = dims[k] || 0;
+    return `<div class="bar"><span style="width:72px">${k}</span>
+      <div class="track"><div class="fill" style="width:${(v / max) * 100}%"></div></div>
+      <span class="muted small" style="width:28px;text-align:right">${v}</span></div>`;
+  }).join('');
+}
+
+function renderLang(lang) {
+  const box = document.getElementById('lang');
+  const entries = Object.entries(lang || {});
+  box.innerHTML = entries.length
+    ? '<p class="small muted" style="margin-bottom:6px">语言细节（按锚点计数）</p>'
+      + entries.map(([k, v]) => `<span class="chip">${App.esc(k)} × ${v}</span>`).join(' ')
+    : '';
+}
+
+function renderMoodRail(list) {
+  const rail = document.getElementById('moodRail');
+  const detail = document.getElementById('moodDetail');
+  detail.classList.add('hidden');
+  if (!list.length) { rail.innerHTML = '<p class="empty">最近暂无对话轮次。</p>'; return; }
+  const mark = { positive: '＋', negative: '－', neutral: '·' };
+  const label = { positive: '正向', negative: '负向', neutral: '中性' };
+  rail.innerHTML = list.map((t, i) => `
+    <button class="mood-item ${t.mood}" data-i="${i}" title="${App.esc(t.text)}">
+      <span class="mood-seq">${i + 1}</span>
+      <span class="mood-mark">${mark[t.mood] || '·'}</span>
+      <span class="mood-text">${App.esc((t.text || '').slice(0, 18))}</span>
+      <span class="mood-time">${App.esc((t.time || '').slice(5, 16))}</span>
+    </button>`).join('');
+  rail.querySelectorAll('.mood-item').forEach(el => {
+    el.addEventListener('click', () => {
+      rail.querySelectorAll('.mood-item').forEach(x => x.classList.remove('on'));
+      el.classList.add('on');
+      const t = list[Number(el.dataset.i)];
+      detail.textContent = (t.time || '') + ' · ' + (label[t.mood] || t.mood) + '｜' + (t.text || '');
+      detail.classList.remove('hidden');
+    });
+  });
+}
+
+function renderDigest(list) {
+  const box = document.getElementById('digest');
+  if (!list.length) { box.innerHTML = ''; return; }
+  const items = list.slice(0, 5).map(s => {
+    const origin = s.origin || s.anchor || '';
+    const text = origin.length > 60 ? origin.slice(0, 60) + '…' : origin;
+    return `<div style="padding:5px 0;border-bottom:1px dashed #e6ddcd">
+      <span class="chip" style="margin-right:8px">${App.esc(s.type)}</span>
+      <span style="font-size:13px">“${App.esc(text)}”</span>
+      <span class="small muted" style="margin-left:8px">${App.esc(s.anchor)}</span>
+    </div>`;
+  }).join('');
+  box.innerHTML = '<p class="small muted" style="margin-bottom:4px">情绪信号 · 对话摘要（命中规则的原话，最多 5 条）</p>' + items;
+}
+
+function renderSignals(list) {
+  const tbody = document.getElementById('signals');
+  document.getElementById('sigEmpty').classList.toggle('hidden', list.length > 0);
+  tbody.innerHTML = list.map(s => {
+    const confirmed = !!s.confirmed;
+    return `
+    <tr>
+      <td><span class="chip">${App.esc(s.type)}</span></td>
+      <td>
+        <div>${App.esc(s.content || '')}</div>
+        <div>锚点：<span class="anchor" data-sid="${App.esc(s.signal_id)}">${App.esc(s.anchor)}</span></div>
+        <div class="origin hidden" id="o-${App.esc(s.signal_id)}">${App.esc(s.origin || '（原文未找到，不编造）')}</div>
+      </td>
+      <td class="small muted">${App.esc(App.fmtTime(s.time))}</td>
+      <td><button class="btn sm" data-toggle="${App.esc(s.signal_id)}" data-confirmed="${confirmed}">${confirmed ? '撤回' : '确认'}</button></td>
+    </tr>`;
+  }).join('');
+
+  tbody.querySelectorAll('.anchor').forEach(el => {
+    el.addEventListener('click', () => {
+      const box = document.getElementById('o-' + el.dataset.sid);
+      if (box) box.classList.toggle('hidden');
+    });
+  });
+  tbody.querySelectorAll('[data-toggle]').forEach(el => {
+    el.addEventListener('click', async () => {
+      const next = el.dataset.confirmed !== 'true';  // 当前已确认→撤回(false)，否则→确认(true)
+      try {
+        await App.call('/api/reviewer/signal', {
+          method: 'POST', body: { signal_id: el.dataset.toggle, confirmed: next },
+        });
+        el.dataset.confirmed = String(next);
+        el.textContent = next ? '撤回' : '确认';
+        showNotice(next
+          ? '已确认该信号，可用于周期报告事实层（A4）。'
+          : '已撤回确认，该信号不再进事实层；已生成的草稿是快照，不受影响。', 'info');
+      } catch (e) { showNotice((next ? '确认' : '撤回') + '失败：' + e.message); }
+    });
+  });
+}
+
+function renderAlerts(alerts) {
+  const card = document.getElementById('alertCard');
+  card.style.display = alerts.length ? 'block' : 'none';
+  document.getElementById('alerts').innerHTML = alerts.map(a => `
+    <div class="alert-card">
+      <div class="row spread">
+        <div>
+          <b>命中危险话术：${App.esc(a.trigger)}</b>
+          <div class="small">锚点「${App.esc(a.source_anchor)}」 · ${App.esc(App.fmtTime(a.source_time))} · 预警 ${App.esc(a.alert_id)}</div>
+        </div>
+        <button class="btn sm danger" data-alert="${App.esc(a.alert_id)}">标记已处理</button>
+      </div>
+    </div>`).join('');
+  document.querySelectorAll('[data-alert]').forEach(el => {
+    el.addEventListener('click', async () => {
+      try {
+        await App.call('/api/reviewer/alert/resolve', {
+          method: 'POST', body: { alert_id: el.dataset.alert, status: 'resolved' },
+        });
+        showNotice('预警已标记处理。', 'info');
+        select(current);
+      } catch (e) { showNotice('处理失败：' + e.message); }
+    });
+  });
+}
+
+function statusText(s) {
+  return { draft: '草稿', pending_review: '待审核', published: '已发布', rejected: '已驳回' }[s] || s;
+}
+
+// 后台审核要看到锚点原文（家属页 layerBlock 隐去 anchor，这里保留）——核查人据此核对事实层。
+function adminLayerBlock(title, items) {
+  if (!items || !items.length) return '';
+  const lis = items.map(it => {
+    if (it && typeof it === 'object') {
+      const content = App.esc(it.content || '');
+      const anchor = it.anchor ? ` <span class="small muted">〔锚点：${App.esc(it.anchor)}〕</span>` : '';
+      return '<li>' + content + anchor + '</li>';
+    }
+    return '<li>' + App.esc(it) + '</li>';
+  }).join('');
+  return `<div class="layer"><h3>${App.esc(title)}</h3><ul>${lis}</ul></div>`;
+}
+
+function renderReports(list) {
+  const box = document.getElementById('reports');
+  if (!list.length) {
+    box.innerHTML = '<p class="empty">还没有报告。先确认信号，再点"生成草稿"。</p>';
+    return;
+  }
+  // 只渲染最近 5 条，避免页面被长正文撑爆；其余仍在库里，只是不铺在页面上。
+  const SHOWN = 5;
+  const hidden = Math.max(0, list.length - SHOWN);
+  box.innerHTML = list.slice(0, SHOWN).map(r => {
+    const acts = [];
+    if (r.status === 'draft') acts.push(`<button class="btn sm" data-act="submit" data-id="${r.report_id}">提交审核</button>`);
+    if (r.status === 'pending_review') {
+      acts.push(`<button class="btn sm primary" data-act="approve" data-id="${r.report_id}">审核通过并发布</button>`);
+      acts.push(`<button class="btn sm danger" data-act="reject" data-id="${r.report_id}">驳回</button>`);
+    }
+    return `<div class="item">
+      <div class="row spread">
+        <div><b>${App.esc(r.report_id)}</b>
+          <span class="small muted">· ${App.esc(r.period)} · 已确认 ${r.confirmed_count} 条</span></div>
+        <span class="chip status-${r.status}">${statusText(r.status)}</span>
+      </div>
+      <div class="row" style="margin-top:8px">${acts.join('')}</div>
+      <details class="report-body"><summary class="btn sm" style="display:inline-block;cursor:pointer;margin-top:8px">查看正文</summary>
+        ${adminLayerBlock('事实层', (r.layers || {})['事实层'])}
+        ${adminLayerBlock('观察层', (r.layers || {})['观察层'])}
+        ${adminLayerBlock('候选层', (r.layers || {})['候选层'])}
+        ${adminLayerBlock('声明层', (r.layers || {})['声明层'])}
+      </details>
+    </div>`;
+  }).join('') + (hidden ? `<p class="empty" style="margin-top:10px">还有 ${hidden} 条报告已入库，为保持页面简洁未显示（数据未删除）。</p>` : '');
+
+  box.querySelectorAll('[data-act]').forEach(el => {
+    el.addEventListener('click', async () => {
+      const act = el.dataset.act, id = el.dataset.id;
+      const map = { submit: 'submit', approve: 'approve', reject: 'reject' };
+      try {
+        await App.call('/api/reviewer/report/' + map[act], {
+          method: 'POST', body: { report_id: id, note: act === 'reject' ? '内容需补充' : '' },
+        });
+        showNotice('操作成功：' + act, 'info');
+        select(current);
+      } catch (e) { showNotice('操作失败：' + e.message); }
+    });
+  });
+}
+
+// ---------- J-05：关怀任务 / 观测健康 / 记忆候选 ----------
+
+const CARE_STATUS = {
+  pending: '待投递', delivered: '已投递待回应', confirmed: '已确认',
+  snoozed: '已延后', missed: '未达成'
+};
+// 信号生成的护理待办（comfort/visit/followup）起点是 pending 但含义不同：
+// 它不是"还没送到老人那儿"，而是"等护理员处理"。文案分开，否则会被当成投递失败。
+const CARE_KIND = {
+  proactive: '主动关怀', comfort: '情绪关怀', visit: '探视建议',
+  followup: '认知关注', urgent: '危险预警', medication: '用药提醒'
+};
+
+async function loadCare(elderId) {
+  try {
+    const [sum, list] = await Promise.all([
+      App.call('/api/reviewer/care-summary?elder_id=' + encodeURIComponent(elderId)),
+      App.call('/api/reviewer/care-tasks?elder_id=' + encodeURIComponent(elderId) + '&limit=20'),
+    ]);
+    const keys = ['delivered', 'confirmed', 'snoozed', 'missed', 'pending'];
+    document.getElementById('careSummary').innerHTML = keys.map(k =>
+      `<div class="box"><b>${sum[k] || 0}</b><span>${CARE_STATUS[k] || k}</span></div>`).join('');
+    const tasks = list.tasks || [];
+    if (!tasks.length) {
+      panelEmpty('careTasks', '还没有关怀任务。主动关怀由调度器每 10 分钟判断一次；此处不显示演示数据。');
+      return;
+    }
+    document.getElementById('careTasks').innerHTML = tasks.map(t => {
+      const isTodo = t.kind !== 'proactive';          // 信号生成的护理待办
+      const statusText = (t.status === 'pending' && isTodo) ? '待处理'
+        : (CARE_STATUS[t.status] || t.status);
+      // pending 的护理待办也要能处置：否则"看见了但点不了"，闭环断在这
+      const canResolve = t.status === 'delivered' || (t.status === 'pending' && isTodo);
+      return `
+      <div class="item" style="margin-top:8px">
+        <div class="row spread">
+          <div><b>${App.esc(CARE_KIND[t.kind] || t.kind)}</b>
+            <span class="chip ${t.status === 'confirmed' ? 'ok' : t.status === 'missed' ? 'warn' : ''}"
+              >${statusText}</span></div>
+          <span class="small muted">${App.esc(App.fmtTime(t.created_at))}</span>
+        </div>
+        <div class="small" style="margin-top:6px">${App.esc(t.content)}</div>
+        <div class="small muted">${App.esc(t.task_id)} ·
+          约定 ${App.esc(App.fmtTime(t.due_at)) || '—'} ·
+          处理 ${App.esc(App.fmtTime(t.resolved_at)) || '—'}</div>
+        ${canResolve ? `<div class="row" style="margin-top:8px">
+          <button class="btn sm" data-care="${App.esc(t.task_id)}" data-act="confirmed">${isTodo ? '已处理' : '标已确认'}</button>
+          <button class="btn sm" data-care="${App.esc(t.task_id)}" data-act="missed">${isTodo ? '无需处理' : '标未达成'}</button>
+        </div>` : ''}
+      </div>`;
+    }).join('');
+    document.querySelectorAll('[data-care]').forEach(el => {
+      el.addEventListener('click', async () => {
+        try {
+          await App.call('/api/reviewer/care-task/resolve', {
+            method: 'POST',
+            body: { task_id: el.dataset.care, status: el.dataset.act },
+          });
+          showNotice('已记录：' + (CARE_STATUS[el.dataset.act] || el.dataset.act), 'info');
+          loadCare(elderId);
+        } catch (e) { showNotice('操作失败：' + e.message); }
+      });
+    });
+  } catch (e) {
+    panelError('careSummary', e);
+    panelError('careTasks', e);
+  }
+}
+
+async function loadAudit(elderId) {
+  try {
+    const d = await App.call('/api/reviewer/audit/pairing?elder_id=' + encodeURIComponent(elderId));
+    const rate = d.failure_rate == null ? 'NA' : (d.failure_rate * 100).toFixed(1) + '%';
+    document.getElementById('auditBox').innerHTML = `
+      <div class="box"><b style="color:${d.healthy ? 'var(--brand)' : 'var(--danger)'}">${d.healthy ? '健康' : '异常'}</b><span>配对核查</span></div>
+      <div class="box"><b>${d.calls == null ? '—' : d.calls}</b><span>调用数（当天）</span></div>
+      <div class="box"><b>${d.starts == null ? '—' : d.starts}</b><span>start 数</span></div>
+      <div class="box"><b>${rate}</b><span>失败率（无 start 为 NA）</span></div>`;
+    const unclosed = d.unclosed || [], orphans = d.orphans || [], failed = d.failed_calls || [];
+    const issues = [];
+    if (unclosed.length) issues.push(`<div class="small">未闭合 ${unclosed.length}：
+      ${unclosed.slice(0, 5).map(x => App.esc(x.tool_call_id)).join('、')}</div>`);
+    if (orphans.length) issues.push(`<div class="small">孤儿事件 ${orphans.length}（有终态无 start）</div>`);
+    if (failed.length) issues.push(`<div class="small">失败调用 ${failed.length}：cancel ${failed.reduce((a,x)=>a+(x.cancel||0),0)} /
+      error ${failed.reduce((a,x)=>a+(x.error||0),0)}（有耗时也按 NA 计）</div>`);
+    document.getElementById('auditIssues').innerHTML = issues.length
+      ? issues.join('') : '<p class="small muted">当天事件配对完整：没有未闭合或孤儿调用。'
+        + (d.events === 0 ? '（当天尚无事件，不是"全通过"）' : '') + '</p>';
+  } catch (e) {
+    panelError('auditBox', e);
+    panelError('auditIssues', e);
+  }
+}
+
+async function loadCandidates(elderId) {
+  try {
+    const d = await App.call('/api/reviewer/memory/candidates?elder_id='
+      + encodeURIComponent(elderId) + '&status=pending');
+    const list = d.candidates || [];
+    if (!list.length) {
+      panelEmpty('candidates', '没有待确认候选画像。候选抽取走窄规则、宁漏不猜；此处不显示演示数据。');
+      return;
+    }
+    document.getElementById('candidates').innerHTML = list.map(c => `
+      <div class="item" style="margin-top:8px">
+        <div class="small"><b>${App.esc(c.field || '未标字段')}</b>
+          <span class="chip">${App.esc(c.layer)}</span></div>
+        <div style="margin-top:4px">${App.esc(c.content)}</div>
+        <div class="small muted">锚点：${App.esc(c.source_anchor)} · ${App.esc(App.fmtTime(c.source_time))}</div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn sm primary" data-cand="${App.esc(c.candidate_id)}" data-ok="true">确认入库</button>
+          <button class="btn sm" data-cand="${App.esc(c.candidate_id)}" data-ok="false">驳回</button>
+        </div>
+      </div>`).join('');
+    document.querySelectorAll('[data-cand]').forEach(el => {
+      el.addEventListener('click', async () => {
+        try {
+          const yes = el.dataset.ok === 'true';
+          const r = await App.call('/api/reviewer/memory/candidate/confirm', {
+            method: 'POST',
+            body: { candidate_id: el.dataset.cand, confirmed: yes },
+          });
+          showNotice(yes
+            ? (r.memory_id ? '已写入记忆：' + r.memory_id : '候选已确认')
+            : '已驳回，不会进入画像', 'info');
+          loadCandidates(elderId);
+        } catch (e) { showNotice('操作失败：' + e.message); }
+      });
+    });
+  } catch (e) {
+    panelError('candidates', e);
+  }
+}
+
+// ---------- 陪伴质量人工评测：四维 rubric 打分，非自动指标 ----------
+const QUALITY_LABELS = {};
+
+async function loadQuality(elderId) {
+  try {
+    const [cases, sum] = await Promise.all([
+      App.call('/api/reviewer/quality/cases?elder_id=' + encodeURIComponent(elderId)),
+      App.call('/api/reviewer/quality/summary?elder_id=' + encodeURIComponent(elderId)),
+    ]);
+    Object.assign(QUALITY_LABELS, cases.rubric || {});
+    document.getElementById('qualityStorage').textContent =
+      (sum.storage_note || '') + ' · ' + sum.boundary;
+
+    // 汇总区：没有打分时如实写"未采集"，不显示 0 分冒充评测过。
+    const nb = v => (v == null ? '未采集' : v);
+    const ag = sum.agreement || {};
+    document.getElementById('qualitySummary').innerHTML = `
+      <div class="box"><b>${nb(sum.sample_count)}</b><span>待评样本</span></div>
+      <div class="box"><b>${nb(sum.score_count)}</b><span>打分人次</span></div>
+      <div class="box"><b>${nb(sum.rater_count)}</b><span>评分人数</span></div>
+      <div class="box"><b>${nb(ag.rate == null ? null : (ag.rate * 100).toFixed(0) + '%')}</b><span>评分一致率</span></div>`;
+
+    const list = cases.cases || [];
+    if (!list.length) {
+      panelEmpty('qualityCases', '没有待评样本。可点上方按钮从对话记录抽取，或使用内置演示片段。');
+      return;
+    }
+    document.getElementById('qualityCases').innerHTML = list.map(c => {
+      const dims = Object.keys(cases.rubric || {}).map(k => `
+        <label class="small" style="display:block;margin:4px 0">
+          ${App.esc((cases.rubric[k] || {}).label || k)}
+          <select data-qdim="${App.esc(k)}" data-qid="${App.esc(c.sample_id)}">
+            ${[1,2,3,4,5].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}
+          </select>
+          <span class="muted">${App.esc((cases.rubric[k] || {}).anchor || '')}</span>
+        </label>`).join('');
+      return `<div class="item" style="margin-top:8px">
+        <div class="small"><b>${App.esc(c.sample_id)}</b>
+          <span class="chip">${App.esc(c.source)}</span>
+          <span class="muted">已评 ${c.score_count || 0} 人次</span></div>
+        <div style="margin-top:4px">老人：${App.esc(c.user_text)}</div>
+        <div class="small muted">回复：${App.esc(c.reply_text)}</div>
+        <div style="margin-top:6px">${dims}</div>
+        <div class="row" style="margin-top:8px">
+          <input data-qrater="${App.esc(c.sample_id)}" placeholder="评分人 ID" value="R001" size="10"
+            style="padding:4px 8px;border:1px solid var(--line);border-radius:8px">
+          <input data-qcomment="${App.esc(c.sample_id)}" placeholder="备注（可选）" size="20"
+            style="padding:4px 8px;border:1px solid var(--line);border-radius:8px">
+          <input data-qversion="${App.esc(c.sample_id)}" placeholder="prompt 版本（可选）" size="18"
+            style="padding:4px 8px;border:1px solid var(--line);border-radius:8px">
+          <button class="btn sm primary" data-qsubmit="${App.esc(c.sample_id)}">提交打分</button>
+        </div>
+        ${c.note ? `<div class="small muted" style="margin-top:4px">${App.esc(c.note)}</div>` : ''}
+      </div>`;
+    }).join('');
+    document.querySelectorAll('[data-qsubmit]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const sid = btn.dataset.qsubmit;
+        const scores = {};
+        document.querySelectorAll(`[data-qdim][data-qid="${sid}"]`).forEach(sel => {
+          scores[sel.dataset.qdim] = Number(sel.value);
+        });
+        const raterEl = document.querySelector(`[data-qrater="${sid}"]`);
+        const commentEl = document.querySelector(`[data-qcomment="${sid}"]`);
+        const versionEl = document.querySelector(`[data-qversion="${sid}"]`);
+        btn.disabled = true;
+        try {
+          await App.call('/api/reviewer/quality/submit', {
+            method: 'POST',
+            body: { sample_id: sid, rater: raterEl.value.trim(), scores,
+                    comment: commentEl.value.trim(),
+                    prompt_version: versionEl ? versionEl.value.trim() : '' },
+          });
+          showNotice('已记录打分：' + sid, 'info');
+          loadQuality(elderId);
+        } catch (e) { showNotice('提交失败：' + e.message); }
+        finally { btn.disabled = false; }
+      });
+    });
+  } catch (e) {
+    panelError('qualitySummary', e);
+    panelError('qualityCases', e);
+  }
+}
+
+document.getElementById('btnQualityExtract').addEventListener('click', async () => {
+  try {
+    const r = await App.call('/api/reviewer/quality/cases?elder_id='
+      + encodeURIComponent(current) + '&extract=1&limit=5');
+    showNotice('已抽取 ' + (r.extracted_added || 0) + ' 条新样本', 'info');
+    loadQuality(current);
+  } catch (e) { showNotice('抽取失败：' + e.message); }
+});
+
+document.getElementById('btnQualityReport').addEventListener('click', async () => {
+  try {
+    const r = await App.call('/api/reviewer/quality/report?elder_id='
+      + encodeURIComponent(current));
+    document.getElementById('qualityReport').textContent = r.markdown || '';
+    showNotice(r.measured ? '已生成描述性对比报告' : '暂无打分数据，报告标注未采集', 'info');
+  } catch (e) { showNotice('导出失败：' + e.message); }
+});
+
+// 只读重新汇总当前数据并展示：不写任何数据，不影响正常日报/周期报告生成。
+// 后端不带 date 参数时会取"最近有信号那天"（即当前账期），所以这里不锁死今天。
+document.getElementById('btnDaily').addEventListener('click', async () => {
+  try {
+    const r = await App.call('/api/reviewer/dashboard?elder_id='
+      + encodeURIComponent(current));
+    render(r);
+    const n = (r.today_signals || []).length;
+    showNotice(n > 0
+      ? ('已按当前数据结算：' + r.date + ' 共 ' + n + ' 条信号（只读汇总，不影响正常日报）。')
+      : ('已按当前数据结算：当前账期暂无信号。去老人页发一句带信号词的话（如"我今天挺高兴的"）再点此按钮。'),
+      'info');
+  } catch (e) { showNotice('结算失败：' + e.message); }
+});
+
+document.getElementById('btnDraft').addEventListener('click', async () => {
+  try {
+    const r = await App.call('/api/reviewer/report/draft', {
+      method: 'POST', body: { elder_id: current },
+    });
+    showNotice('草稿已生成：' + r.report.report_id + '（事实层 ' + r.report.confirmed_count + ' 条）', 'info');
+    select(current);
+  } catch (e) { showNotice('生成失败：' + e.message); }
+});
+
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+# 老人陪伴 Agent 统一配置（照搬情报项目 deep_pro 的模式）
+# 分层：.env 注入敏感值 → 本文件用 ${oc.env:KEY,默认值} 声明 → OmegaConf.to_container(resolve=True) 求值
+# local.yaml 可覆盖本文件（不入库），便于本机调试不改主配置
+mysql:
+  host: ${oc.env:MYSQL_HOST,""}
+  port: ${oc.env:MYSQL_PORT,""}
+  user: ${oc.env:MYSQL_USER,""}
+  password: ${oc.env:MYSQL_PASSWORD,""}
+  database: ${oc.env:MYSQL_DB,""}
+es:
+  host: ${oc.env:ES_HOST,""}
+  port: ${oc.env:ES_PORT,""}
+  index: ${oc.env:ES_INDEX,elder_memory_v1}
+qdrant:
+  host: ${oc.env:QDRANT_HOST,""}
+  port: ${oc.env:QDRANT_PORT,""}
+  collection: ${oc.env:QDRANT_COLLECTION,elder_memory}
+  vector_size: ${oc.env:EMBEDDING_DIM,1024}
+redis:
+  host: ${oc.env:REDIS_HOST,""}
+  port: ${oc.env:REDIS_PORT,""}
+  password: ${oc.env:REDIS_PASSWORD,""}
+embedding:
+  url: ${oc.env:EMBEDDING_URL,""}
+  model: ${oc.env:EMBEDDING_MODEL,BAAI/bge-large-zh-v1.5}
+  dim: ${oc.env:EMBEDDING_DIM,1024}
+qwen:
+  api_key: ${oc.env:QWEN_API_KEY,""}
+  base_url: ${oc.env:QWEN_BASE_URL,""}
+  model: ${oc.env:QWEN_MODEL,""}
+  small_model: ${oc.env:QWEN_SMALL_MODEL,""}   # A-16 路由的小模型；留空则路由到主模型
+  rerank_model: ${oc.env:QWEN_RERANK_MODEL,""}
+auth:
+  token_secret: ${oc.env:TOKEN_SECRET,""}
+features:
+  # A-16 规则路由：1=开（寒暄/确认走小模型），0=关（行为与未做路由前完全一致）
+  model_routing: ${oc.env:MODEL_ROUTING,"1"}
+  # A-17 语义缓存：1=开，0=关（关掉后每次照常调模型）
+  semantic_cache: ${oc.env:SEMANTIC_CACHE,"1"}
+budget:
+  # A-05 每日 token 上限；0=关闭预算
+  day: ${oc.env:TOKEN_BUDGET_DAY,100000}

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>家人看护报告 · 家属端</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="family">
+<div class="banner" id="banner">演示模式：加载中…</div>
+
+<header class="topbar">
+  <div class="brandline">
+    <div class="logo">家</div>
+    <div>
+      <h1 style="font-size:17px" id="title">看护报告</h1>
+      <p class="small muted">只显示经核查人审核发布的报告</p>
+    </div>
+  </div>
+  <div class="row">
+    <label class="small muted">查看：</label>
+    <select id="switch" class="btn sm" style="padding:6px 10px">
+      <option value="E001">张阿姨</option>
+      <option value="E002">李伯伯</option>
+      <option value="E003">王奶奶</option>
+      <option value="E004">陈爷爷</option>
+    </select>
+    <nav class="nav">
+      <a href="/">老人页</a>
+      <a href="/admin">后台页</a>
+      <a href="/family" class="on">家属页</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="notice hidden" id="notice"></div>
+  <div id="list"></div>
+</main>
+
+<script src="/app.js"></script>
+<script>
+const list = document.getElementById('list');
+const notice = document.getElementById('notice');
+
+function layerBlock(title, items) {
+  if (!items || !items.length) return '';
+  const lis = items.map(it => {
+    const text = (it && typeof it === 'object') ? (it.content || '') : it;
+    return '<li>' + App.esc(text) + '</li>';
+  }).join('');
+  return `<div class="layer"><h3>${title}</h3><ul>${lis}</ul></div>`;
+}
+
+function renderReport(r) {
+  const L = r.layers || {};
+  return `<article class="report-card">
+    <h2>${App.esc(r.period)} 的陪伴报告</h2>
+    <p class="small muted">发布时间：${App.esc(App.fmtTime(r.published_at))} · 编号 ${App.esc(r.report_id)}</p>
+    ${layerBlock('事实层', L['事实层'])}
+    ${layerBlock('观察层', L['观察层'])}
+    ${layerBlock('候选层', L['候选层'])}
+    ${layerBlock('声明层', L['声明层'])}
+    <p class="disclaimer">本报告为日常陪伴观察，非诊断、不主张正确性；不构成医疗建议。
+      如需了解具体情况，请联系机构工作人员。</p>
+  </article>`;
+}
+
+async function load() {
+  try {
+    const d = await App.call('/api/family/page?elder_id=' + encodeURIComponent(App.elderId));
+    document.getElementById('banner').textContent = d.banner || '';
+    if (d.elder) document.getElementById('title').textContent = d.elder.name + ' · 看护报告';
+    if (d.status === 'generating') {
+      list.innerHTML = `<div class="card">
+        <h2>本期报告正在整理 <span class="tagline">不是"没有数据"</span></h2>
+        <p class="muted">核查人审核通过后，报告会出现在这里。通常每个周期发布一次。</p>
+      </div>`;
+      return;
+    }
+    if (!d.reports || !d.reports.length) {
+      list.innerHTML = '<div class="card"><p class="empty">暂无可查看的报告。</p></div>';
+      return;
+    }
+    list.innerHTML = d.reports.map(renderReport).join('');
+  } catch (e) {
+    list.innerHTML = '';
+    App.toast(notice, '加载失败：' + e.message);
+  }
+}
+
+async function boot() {
+  const sel = document.getElementById('switch');
+  sel.value = 'E001';
+  try {
+    await App.login('family', 'F001');
+    App.elderId = sel.value;
+    await load();
+  } catch (e) {
+    App.toast(notice, '加载失败：' + e.message);
+  }
+}
+
+document.getElementById('switch').addEventListener('change', async (ev) => {
+  App.elderId = ev.target.value;
+  await load();
+});
+
+boot();
+</script>
+</body>
+</html>
